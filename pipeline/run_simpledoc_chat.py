@@ -80,15 +80,21 @@ def main():
             if reasoning_reply and retriever_output:
                 break
         
+        response_type = None
         try:
             parsed_reasoning = json.loads(reasoning_reply)
             final_answer_clean = parsed_reasoning.get("final_answer", reasoning_reply)
+            response_type = parsed_reasoning.get("response_type")
         except Exception:
             final_answer_clean = reasoning_reply
+        if response_type == "query_update":  # still asking for more after max_iter rounds: no answer, not the query
+            final_answer_clean = ""
 
         final_result = {
             "input": sample,
             "final_answer": final_answer_clean,
+            "response_type": response_type,
+            "rounds": sum(m.get("name", "") == "ReasoningAgent" for m in chat_result.chat_history),
             "relevant_pages": retriever_output.get("relevant_pages", []),
             "document_summary": retriever_output.get("document_summary", "")
         }

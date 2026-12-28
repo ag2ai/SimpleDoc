@@ -21,6 +21,7 @@ class ReasoningAgent(ConversableAgent):
 def custom_generate_reply(agent, messages, sender, config):
     msg = json.loads(messages[-1]["content"])
     question = msg["question"]
+    query = msg.get("query") or question  # the updated query after a query_update (as step03's updated_question)
     doc_id = msg["doc_id"]
     retrieved_pages = msg["relevant_pages"]
     document_summary = msg.get("document_summary", "")
@@ -46,7 +47,7 @@ def custom_generate_reply(agent, messages, sender, config):
 
     print(f"[ReasoningAgent] Sending query to model: {agent.args.qa_model}")
     llm_response = query_llm_with_images(
-        question,
+        query,
         images,
         agent.args.qa_model,
         agent.client,
@@ -70,5 +71,7 @@ def custom_generate_reply(agent, messages, sender, config):
         "final_answer": answer,
         "response_type": response_type
     }
+    if response_type == "query_update":  # answer = (updated query, notes): the next retrieval uses them
+        result["updated_query"], result["notes"] = answer
 
     return True, json.dumps(result)

@@ -37,6 +37,10 @@ def custom_generate_reply(agent, messages, sender, config):
     print(message)
     doc_id = message["doc_id"]
     question = message["question"]
+    # Iterative refinement: after a query_update the reasoner's updated query drives this retrieval, and its notes
+    # are appended to the document summary for the next answer (prompts/doc_qa_prompt.txt).
+    query = message.get("updated_query") or question
+    notes = message.get("notes") or ""
 
     summary_path = os.path.join(agent.args.summaries_dir, f"{doc_id}.json")
     with open(summary_path, "r", encoding="utf-8") as f:
@@ -51,7 +55,7 @@ def custom_generate_reply(agent, messages, sender, config):
             f"{doc_id.replace('.pdf', '.pt')}"
         ), map_location=agent.device)
         page_keys = list(range(1, len(page_embeddings) + 1))
-        batch_queries = agent.processor_emb.process_queries([question]).to(agent.device)
+        batch_queries = agent.processor_emb.process_queries([query]).to(agent.device)
         with torch.no_grad():
             query_embeddings = agent.model_emb(**batch_queries)
         scores = agent.processor_emb.score_multi_vector(query_embeddings, page_embeddings)
@@ -60,7 +64,7 @@ def custom_generate_reply(agent, messages, sender, config):
         page_summaries = {str(p): original_summaries[str(p)] for p in top_pages}
 
     llm_response = query_llm_for_page_retrieval(
-        question,
+        query,
         page_summaries,
         agent.args.retrieval_model,
         agent.client,
@@ -80,10 +84,13 @@ def custom_generate_reply(agent, messages, sender, config):
 
     relevant_pages = extract_relevant_pages(llm_response.content)
     document_summary = extract_document_summary(llm_response.content)
+    if notes:
+        document_summary = f"{document_summary}\n\n{notes}".strip()
 
     result = {
         "doc_id": doc_id,
         "question": question,
+        "query": query,
         "relevant_pages": relevant_pages,
         "document_summary": document_summary
     }
